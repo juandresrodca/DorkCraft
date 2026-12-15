@@ -1,3 +1,4 @@
+prueba
 # DorkCraft 🔍
 
 > Generate advanced Google search operators from plain English, built for OSINT, academic research, and public information discovery.
