@@ -71,6 +71,27 @@ const pinsCount = $('dc-pins-count');
 const commonNoteName = $('dc-common-note-name');
 const commonNoteText = $('dc-common-note-text');
 
+/**
+ * Reading window.localStorage can throw when the browser blocks site data.
+ * The fallback reads as empty and refuses writes, so history and shortcuts
+ * report or skip the failure and the rest of the page still starts.
+ */
+const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = (() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('Storage is blocked');
+      },
+      removeItem: () => {
+        throw new Error('Storage is blocked');
+      },
+    };
+  }
+})();
+
 /** The last successful API result, kept for save/export/share. */
 let currentResult: DorkResponse | null = null;
 let currentQuery = '';
@@ -370,13 +391,17 @@ shareBtn.addEventListener('click', async () => {
 // ── Saved history ─────────────────────────────────────────────────────
 saveBtn.addEventListener('click', () => {
   if (!currentResult || !currentAssessment) return;
-  const entries = saveEntry(localStorage, {
+  const entries = saveEntry(storage, {
     ts: Date.now(),
     query: currentQuery,
     dork: currentResult.dork,
     score: currentAssessment.score,
     level: currentAssessment.level,
   });
+  if (!entries) {
+    flash(saveBtn, 'Could not save: storage is full or blocked', 3000);
+    return;
+  }
   renderHistory(entries);
   saveBtn.disabled = true;
   saveBtn.textContent = 'Saved to history';
@@ -406,7 +431,7 @@ function historyItem(entry: HistoryEntry): HTMLLIElement {
   return li;
 }
 
-function renderHistory(entries: HistoryEntry[] = loadHistory(localStorage)): void {
+function renderHistory(entries: HistoryEntry[] = loadHistory(storage)): void {
   histCount.textContent = entries.length + ' saved';
   histEmpty.hidden = entries.length > 0;
   histActions.hidden = entries.length === 0;
@@ -414,7 +439,7 @@ function renderHistory(entries: HistoryEntry[] = loadHistory(localStorage)): voi
 }
 
 histDownload.addEventListener('click', () => {
-  const entries = loadHistory(localStorage);
+  const entries = loadHistory(storage);
   if (!entries.length) return;
   const stamp = formatTimestamp(Date.now()).slice(0, 10);
   download('dorkcraft-history-' + stamp + '.md', buildMarkdown(entries));
@@ -425,9 +450,16 @@ let clearArmed: ReturnType<typeof setTimeout> | null = null;
 histClear.addEventListener('click', () => {
   if (clearArmed) {
     clearTimeout(clearArmed);
+    if (!clearHistory(storage)) {
+      histClear.textContent = 'Could not clear: click again to retry';
+      clearArmed = setTimeout(() => {
+        clearArmed = null;
+        histClear.textContent = 'Clear history';
+      }, 3000);
+      return;
+    }
     clearArmed = null;
     histClear.textContent = 'Clear history';
-    clearHistory(localStorage);
     renderHistory();
     return;
   }
@@ -449,7 +481,7 @@ if (commonPanel && commonList) {
   const defaultText = commonNoteText.dataset.default ?? '';
   const patterns = Array.from(commonList.querySelectorAll<HTMLElement>('.dc-common__item'));
   const byDork = new Map(patterns.map((p) => [p.dataset.dork ?? '', p]));
-  let pins = loadShortcuts(localStorage, [...byDork.keys()]);
+  let pins = loadShortcuts(storage, [...byDork.keys()]);
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
 
   const describe = (item: HTMLElement | null): void => {
@@ -504,7 +536,7 @@ if (commonPanel && commonList) {
       return;
     }
     pins = [...pins, dork];
-    saveShortcuts(localStorage, pins);
+    saveShortcuts(storage, pins);
     renderPins(dork);
     say('Pinned as a shortcut', item);
   };
@@ -513,7 +545,7 @@ if (commonPanel && commonList) {
     const dork = pin.dataset.dork ?? '';
     const index = pins.indexOf(dork);
     pins = pins.filter((d) => d !== dork);
-    saveShortcuts(localStorage, pins);
+    saveShortcuts(storage, pins);
     renderPins();
     const source = byDork.get(dork);
     if (source) say('Shortcut removed', source);

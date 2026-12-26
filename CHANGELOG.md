@@ -27,6 +27,14 @@ release onwards.
   `frontend/public/` is public by design, the ping only warns if it fails, and forks skip
   it because they deploy to another host.
 
+### Fixed
+
+- **Save to history now says when the browser refuses the write.** A full or
+  blocked `localStorage` made the button do nothing and say nothing. The save
+  and clear writes are guarded, the button reports a failed save, and a failed
+  clear keeps its confirm state so the next click retries
+  ([#43](https://github.com/juandresrodca/DorkCraft/issues/43)).
+
 ### Planned
 
 - A test suite. There is none yet, which is why

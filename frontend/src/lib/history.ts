@@ -57,18 +57,32 @@ export function loadHistory(store: Store): HistoryEntry[] {
     });
 }
 
-/** Adds an entry at the top. Saving the same query and dork again moves it up. */
-export function saveEntry(store: Store, entry: HistoryEntry): HistoryEntry[] {
+/**
+ * Adds an entry at the top. Saving the same query and dork again moves it up.
+ * Returns null when the store refuses the write, so the caller can say so
+ * instead of showing the search as saved.
+ */
+export function saveEntry(store: Store, entry: HistoryEntry): HistoryEntry[] | null {
   const rest = loadHistory(store).filter(
     (e) => !(e.query === entry.query && e.dork === entry.dork),
   );
   const next = [entry, ...rest].slice(0, MAX_HISTORY);
-  store.setItem(HISTORY_KEY, JSON.stringify(next));
+  try {
+    store.setItem(HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    return null;
+  }
   return next;
 }
 
-export function clearHistory(store: Store): void {
-  store.removeItem(HISTORY_KEY);
+/** Returns false when the store refuses to remove the saved searches. */
+export function clearHistory(store: Store): boolean {
+  try {
+    store.removeItem(HISTORY_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A code fence longer than any run of backticks inside the dork. */
